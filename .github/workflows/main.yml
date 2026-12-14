@@ -7,7 +7,8 @@ on:
 
 jobs:
   backend_tests:
-    runs-on: ubuntu-latest
+    # Python 3.9 нет в образе ubuntu-latest (26.04), поэтому фиксируем 24.04
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:13
