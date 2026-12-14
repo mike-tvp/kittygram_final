@@ -1,0 +1,8 @@
+line-length = 79
+extend-exclude = ["migrations"]
+
+[lint]
+select = ["E", "F", "W", "I"]
+
+[lint.isort]
+known-first-party = ["cats", "kittygram_backend"]

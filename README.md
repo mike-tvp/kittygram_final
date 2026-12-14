@@ -1,26 +1,120 @@
-#  Как работать с репозиторием финального задания
+# Kittygram
 
-## Что нужно сделать
+Kittygram — социальная сеть для любителей котиков. Пользователи регистрируются,
+добавляют своих котов с фотографией, цветом, годом рождения и достижениями,
+смотрят котиков других пользователей.
 
-Настроить запуск проекта Kittygram в контейнерах и CI/CD с помощью GitHub Actions
+Проект упакован в Docker-контейнеры, а по пушу в ветку `main` GitHub Actions
+проверяет код, запускает тесты и публикует образы на Docker Hub.
 
-## Как проверить работу с помощью автотестов
+## Технологии
 
-В корне репозитория создайте файл tests.yml со следующим содержимым:
-```yaml
-repo_owner: ваш_логин_на_гитхабе
-kittygram_domain: полная ссылка (https://доменное_имя) на ваш проект Kittygram
-taski_domain: полная ссылка (https://доменное_имя) на ваш проект Taski
-dockerhub_username: ваш_логин_на_докерхабе
+- Python 3.9, Django 3.2, Django REST Framework, Djoser
+- PostgreSQL 13
+- Gunicorn
+- React 17
+- Nginx 1.22
+- Docker, Docker Compose
+- GitHub Actions, Ruff
+
+## Структура
+
+| Сервис     | Образ                          | Назначение                                        |
+|------------|--------------------------------|---------------------------------------------------|
+| `db`       | `postgres:13`                  | база данных                                       |
+| `backend`  | `anikin34/kittygram_backend`   | Django API (gunicorn, порт 8000)                  |
+| `frontend` | `anikin34/kittygram_frontend`  | собирает React-приложение и копирует его в volume |
+| `gateway`  | `anikin34/kittygram_gateway`   | nginx: статика, медиа, проксирование `/api/` и `/admin/` |
+
+Volumes: `pg_data` — данные PostgreSQL, `static` — статика фронтенда и
+Django-админки, `media` — загруженные изображения котиков.
+
+## Как запустить локально
+
+Нужен установленный Docker с Docker Compose.
+
+1. Клонировать репозиторий:
+
+   ```bash
+   git clone https://github.com/mike-tvp/kittygram_final.git
+   cd kittygram_final
+   ```
+
+2. Создать в корне проекта файл `.env` по образцу `.env.example`
+   (см. пример ниже).
+
+3. Собрать и запустить контейнеры:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. Применить миграции и собрать статику бэкенда:
+
+   ```bash
+   docker compose exec backend python manage.py migrate
+   docker compose exec backend python manage.py collectstatic --noinput
+   docker compose exec backend cp -r /app/collected_static/. /backend_static/static/
+   ```
+
+5. (Необязательно) создать суперпользователя для админки:
+
+   ```bash
+   docker compose exec backend python manage.py createsuperuser
+   ```
+
+Проект будет доступен по адресу <http://localhost:9000>,
+админка — <http://localhost:9000/admin/>.
+
+Остановить контейнеры: `docker compose down`
+(добавьте `-v`, чтобы удалить и volumes с данными).
+
+## Пример `.env`
+
+```dotenv
+# PostgreSQL
+POSTGRES_DB=kittygram
+POSTGRES_USER=kittygram_user
+POSTGRES_PASSWORD=<придумайте_пароль>
+DB_HOST=db
+DB_PORT=5432
+
+# Django
+SECRET_KEY=<случайная_строка>
+DEBUG=False
+ALLOWED_HOSTS=localhost,127.0.0.1
 ```
 
-Скопируйте содержимое файла `.github/workflows/main.yml` в файл `kittygram_workflow.yml` в корневой директории проекта.
+Сгенерировать `SECRET_KEY` можно так:
 
-Для локального запуска тестов создайте виртуальное окружение, установите в него зависимости из backend/requirements.txt и запустите в корневой директории проекта `pytest`.
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(50))"
+```
 
-## Чек-лист для проверки перед отправкой задания
+Файл `.env` добавлен в `.gitignore` и не должен попадать в репозиторий.
 
-- Проект Taski доступен по доменному имени, указанному в `tests.yml`.
-- Проект Kittygram доступен по доменному имени, указанному в `tests.yml`.
-- Пуш в ветку main запускает тестирование и деплой Kittygram, а после успешного деплоя вам приходит сообщение в телеграм.
-- В корне проекта есть файл `kittygram_workflow.yml`.
+## CI/CD
+
+Workflow описан в `.github/workflows/main.yml` (копия — `kittygram_workflow.yml`)
+и запускается при пуше в `main`:
+
+1. **backend_tests** — проверка кода бэкенда через `ruff` и запуск тестов
+   Django на PostgreSQL (поднимается как service).
+2. **frontend_tests** — установка зависимостей и запуск тестов React.
+3. **build_and_push_\*** — сборка и публикация образов `kittygram_backend`,
+   `kittygram_frontend`, `kittygram_gateway` на Docker Hub.
+4. **send_message** — уведомление в Telegram об успешном завершении.
+
+Для работы workflow в настройках репозитория
+(Settings → Secrets and variables → Actions) должны быть заданы секреты:
+
+| Секрет            | Значение                                 |
+|-------------------|------------------------------------------|
+| `DOCKER_USERNAME` | логин на Docker Hub                      |
+| `DOCKER_PASSWORD` | пароль или access token Docker Hub       |
+| `TELEGRAM_TOKEN`  | токен Telegram-бота                      |
+| `TELEGRAM_TO`     | ID чата, куда бот отправит сообщение     |
+
+## Автор
+
+[mike-tvp](https://github.com/mike-tvp)
